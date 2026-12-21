@@ -6,9 +6,11 @@ version: "3.7"
 # Its data:
 #   the database (SQLite)      volume stt_db                -> /db
 #   the words and align files  volume assets, dir stt/      -> /assets/stt   (nginx: /assets/stt/ is closed)
-#   copies of the database     volume backup, dir archive-stt/ -> /backup/archive-stt (pre-deploy-*.db, daily.db)
-# The dirs in the shared volumes are made by the deploy, owned by the image's user (65532); the container sees only
-# them, not the rest of those volumes (subpath: docker 26+, compose 2.27+).
+#   copies of the database     volume stt_backup            -> /backup (pre-deploy-*.db, daily.db); its own, not the
+#                              shared backup volume (that one goes to the suitcases)
+# The stt dir in the shared assets volume is made by the deploy, owned by the image's user (65532); the container
+# sees only it, not the rest of that volume (subpath: docker 26+, compose 2.27+). Its own volumes get that owner from
+# the image.
 #
 # .env: ARCHIVE_STT_IMAGE (its registry: for now ghcr.io/bnei-baruch/archive-stt), ARCHIVE_STT_VERSION,
 # ARCHIVE_STT_AI_TRNS_URL and ARCHIVE_STT_AI_TRNS_KEY are written by its deploy (from
@@ -42,11 +44,7 @@ services:
         target: /assets/stt
         volume:
           subpath: stt
-      - type: volume
-        source: backup
-        target: /backup/archive-stt
-        volume:
-          subpath: archive-stt
+      - stt_backup:/backup
     environment:
       ARCHIVE_STT_DATA_DIR: /db
       ARCHIVE_STT_FILES_DIR: /assets/stt
@@ -67,9 +65,7 @@ networks:
 
 volumes:
   stt_db:
+  stt_backup:
   assets:
     external:
       name: archive-docker_assets
-  backup:
-    external:
-      name: archive-docker_backup
