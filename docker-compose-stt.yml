@@ -1,0 +1,77 @@
+version: "3.7"
+
+# archive-stt (github.com/Bnei-Baruch/archive-stt): lesson markup -- chapters, paragraphs, speakers on the
+# lesson's time line. Deployed by its own CI (a manual run): docker compose -f docker-compose.yml -f docker-compose-stt.yml
+#
+# Its data:
+#   the database (SQLite)      volume stt_db                -> /db
+#   the words and align files  volume assets, dir stt/      -> /assets/stt   (nginx: /assets/stt/ is closed)
+#   copies of the database     volume stt_backup            -> /backup (pre-deploy-*.db, daily.db); its own, not the
+#                              shared backup volume (that one goes to the suitcases)
+# The stt dir in the shared assets volume is made by the deploy, owned by the image's user (65532); the container
+# sees only it, not the rest of that volume (subpath: docker 26+, compose 2.27+). Its own volumes get that owner from
+# the image.
+#
+# .env: ARCHIVE_STT_IMAGE (its registry: for now ghcr.io/bnei-baruch/archive-stt), ARCHIVE_STT_VERSION,
+# ARCHIVE_STT_AI_TRNS_URL and ARCHIVE_STT_AI_TRNS_KEY are written by its deploy (from
+# its GitHub environment: a change by hand is undone by the next deploy); optional, by hand: ARCHIVE_STT_API_KEYS
+# (name:key,...; empty = runs start only from inside the container), ARCHIVE_STT_RAVCLIPS_ELASTIC_URL (default:
+# this host's elastic), ARCHIVE_STT_RAVCLIPS_FROM.
+
+x-logging:
+  &default-logging
+  options:
+    max-size: '12m'
+    max-file: '5'
+  driver: json-file
+
+services:
+  archive_stt:
+    image: ${ARCHIVE_STT_IMAGE:-bneibaruch/archive_stt}:${ARCHIVE_STT_VERSION}
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+    logging: *default-logging
+    depends_on:
+      - postgres_mdb
+    # the server has 10s to finish its requests and close the database
+    stop_grace_period: 30s
+    # a mass re-run must not take the host from the site: at most one sound matching at a time (ffmpeg, ~1 core,
+    # 0.5-2 GB) plus a clips batch through exec; idle it is ~50 MB and ~0 CPU
+    mem_limit: 4g
+    cpus: 2
+    volumes:
+      - stt_db:/db
+      - type: volume
+        source: assets
+        target: /assets/stt
+        volume:
+          subpath: stt
+      - stt_backup:/backup
+    environment:
+      ARCHIVE_STT_DATA_DIR: /db
+      ARCHIVE_STT_FILES_DIR: /assets/stt
+      ARCHIVE_STT_MDB_URL: postgres://${MDB_USER}:${MDB_PASSWORD}@postgres_mdb/mdb?sslmode=disable
+      # the transcripts (doc2html) from this host's assets_api through its nginx, not the public site
+      ARCHIVE_STT_KMEDIA_URL: http://nginx
+      ARCHIVE_STT_AI_TRNS_URL: ${ARCHIVE_STT_AI_TRNS_URL}
+      ARCHIVE_STT_AI_TRNS_KEY: ${ARCHIVE_STT_AI_TRNS_KEY:-}
+      ARCHIVE_STT_SERVER_API_KEYS: ${ARCHIVE_STT_API_KEYS:-}
+      ARCHIVE_STT_RAVCLIPS_ELASTIC_URL: ${ARCHIVE_STT_RAVCLIPS_ELASTIC_URL:-http://elastic:9200}
+      ARCHIVE_STT_RAVCLIPS_FROM: ${ARCHIVE_STT_RAVCLIPS_FROM:-}
+
+networks:
+  frontend:
+    external:
+      name: archive-docker_frontend
+  backend:
+    external:
+      name: archive-docker_backend
+
+volumes:
+  stt_db:
+  stt_backup:
+  assets:
+    external:
+      name: archive-docker_assets
