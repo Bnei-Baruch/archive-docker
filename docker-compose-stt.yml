@@ -10,7 +10,8 @@ version: "3.7"
 # The dirs in the shared volumes are made by the deploy, owned by the image's user (65532); the container sees only
 # them, not the rest of those volumes (subpath: docker 26+, compose 2.27+).
 #
-# .env: ARCHIVE_STT_VERSION, ARCHIVE_STT_AI_TRNS_URL and ARCHIVE_STT_AI_TRNS_KEY are written by its deploy (from
+# .env: ARCHIVE_STT_IMAGE (its registry: for now ghcr.io/bnei-baruch/archive-stt), ARCHIVE_STT_VERSION,
+# ARCHIVE_STT_AI_TRNS_URL and ARCHIVE_STT_AI_TRNS_KEY are written by its deploy (from
 # its GitHub environment: a change by hand is undone by the next deploy); optional, by hand: ARCHIVE_STT_API_KEYS
 # (name:key,...; empty = runs start only from inside the container), ARCHIVE_STT_RAVCLIPS_ELASTIC_URL (default:
 # this host's elastic), ARCHIVE_STT_RAVCLIPS_FROM.
@@ -24,7 +25,7 @@ x-logging:
 
 services:
   archive_stt:
-    image: bneibaruch/archive_stt:${ARCHIVE_STT_VERSION}
+    image: ${ARCHIVE_STT_IMAGE:-bneibaruch/archive_stt}:${ARCHIVE_STT_VERSION}
     restart: unless-stopped
     networks:
       - frontend
