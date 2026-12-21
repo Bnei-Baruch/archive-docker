@@ -37,6 +37,10 @@ services:
       - postgres_mdb
     # the server has 10s to finish its requests and close the database
     stop_grace_period: 30s
+    # a mass re-run must not take the host from the site: at most one sound matching at a time (ffmpeg, ~1 core,
+    # 0.5-2 GB) plus a clips batch through exec; idle it is ~50 MB and ~0 CPU
+    mem_limit: 4g
+    cpus: 2
     volumes:
       - stt_db:/db
       - type: volume
@@ -49,6 +53,8 @@ services:
       ARCHIVE_STT_DATA_DIR: /db
       ARCHIVE_STT_FILES_DIR: /assets/stt
       ARCHIVE_STT_MDB_URL: postgres://${MDB_USER}:${MDB_PASSWORD}@postgres_mdb/mdb?sslmode=disable
+      # the transcripts (doc2html) from this host's assets_api through its nginx, not the public site
+      ARCHIVE_STT_KMEDIA_URL: http://nginx
       ARCHIVE_STT_AI_TRNS_URL: ${ARCHIVE_STT_AI_TRNS_URL}
       ARCHIVE_STT_AI_TRNS_KEY: ${ARCHIVE_STT_AI_TRNS_KEY:-}
       ARCHIVE_STT_SERVER_API_KEYS: ${ARCHIVE_STT_API_KEYS:-}
