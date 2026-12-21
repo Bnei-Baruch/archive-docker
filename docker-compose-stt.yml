@@ -1,0 +1,73 @@
+version: "3.7"
+
+# archive-stt (github.com/Bnei-Baruch/archive-stt): lesson markup -- chapters, paragraphs, speakers on the
+# lesson's time line. Deployed by its own CI (a manual run): docker compose -f docker-compose.yml -f docker-compose-stt.yml
+#
+# Its data:
+#   the database (SQLite)      volume stt_db                -> /db
+#   the words and align files  volume assets, dir stt/      -> /assets/stt   (nginx: /assets/stt/ is closed)
+#   copies of the database     volume backup, dir archive-stt/ -> /backup/archive-stt (pre-deploy-*.db, daily.db)
+# The dirs in the shared volumes are made by the deploy, owned by the image's user (65532); the container sees only
+# them, not the rest of those volumes (subpath: docker 26+, compose 2.27+).
+#
+# .env: ARCHIVE_STT_VERSION (set by the deploy), ARCHIVE_STT_AI_TRNS_URL, ARCHIVE_STT_AI_TRNS_KEY,
+# ARCHIVE_STT_API_KEYS (name:key,...; empty = runs start only from inside the container), and optional
+# ARCHIVE_STT_RAVCLIPS_ELASTIC_URL (default: this host's elastic), ARCHIVE_STT_RAVCLIPS_FROM.
+
+x-logging:
+  &default-logging
+  options:
+    max-size: '12m'
+    max-file: '5'
+  driver: json-file
+
+services:
+  archive_stt:
+    image: bneibaruch/archive_stt:${ARCHIVE_STT_VERSION}
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+    logging: *default-logging
+    depends_on:
+      - postgres_mdb
+    # the server has 10s to finish its requests and close the database
+    stop_grace_period: 30s
+    volumes:
+      - stt_db:/db
+      - type: volume
+        source: assets
+        target: /assets/stt
+        volume:
+          subpath: stt
+      - type: volume
+        source: backup
+        target: /backup/archive-stt
+        volume:
+          subpath: archive-stt
+    environment:
+      ARCHIVE_STT_DATA_DIR: /db
+      ARCHIVE_STT_FILES_DIR: /assets/stt
+      ARCHIVE_STT_MDB_URL: postgres://${MDB_USER}:${MDB_PASSWORD}@postgres_mdb/mdb?sslmode=disable
+      ARCHIVE_STT_AI_TRNS_URL: ${ARCHIVE_STT_AI_TRNS_URL}
+      ARCHIVE_STT_AI_TRNS_KEY: ${ARCHIVE_STT_AI_TRNS_KEY:-}
+      ARCHIVE_STT_SERVER_API_KEYS: ${ARCHIVE_STT_API_KEYS:-}
+      ARCHIVE_STT_RAVCLIPS_ELASTIC_URL: ${ARCHIVE_STT_RAVCLIPS_ELASTIC_URL:-http://elastic:9200}
+      ARCHIVE_STT_RAVCLIPS_FROM: ${ARCHIVE_STT_RAVCLIPS_FROM:-}
+
+networks:
+  frontend:
+    external:
+      name: archive-docker_frontend
+  backend:
+    external:
+      name: archive-docker_backend
+
+volumes:
+  stt_db:
+  assets:
+    external:
+      name: archive-docker_assets
+  backup:
+    external:
+      name: archive-docker_backup
