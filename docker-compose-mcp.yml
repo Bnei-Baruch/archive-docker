@@ -1,0 +1,60 @@
+version: "3.7"
+
+# archive_mcp (github.com/Bnei-Baruch/archive-backend, `archive-backend mcp`, docs/mcp-server.md): the public read-only
+# MCP server for external AI agents (Claude, ChatGPT, ...): search, semantic search, lesson outlines and texts. It runs
+# no model. The image and version are archive_backend's; another command, its own container. nginx: /mcp.
+#   docker compose -f docker-compose.yml -f docker-compose-mcp.yml up -d --no-deps archive_mcp
+#
+# Its settings are env vars, not config.toml, so the site's server does not change: viper reads MCP_* for [mcp] and
+# VECTOR_* for [vector]; the rest (elasticsearch, assets_service) from archive_backend's config.toml.
+#
+# .env, by hand:
+#   ARCHIVE_MCP_SITE_URL           base of the page links in tool results (default https://kabbalahmedia.info)
+#   ARCHIVE_MCP_LOG_ARGUMENTS      true: log tool arguments (search queries); default false
+#   ARCHIVE_MCP_VECTOR_ENABLED     true: semantic_search and gather's ranking by meaning (needs the four below)
+#   ARCHIVE_MCP_VECTOR_EMBEDDING_URL, ARCHIVE_MCP_VECTOR_QDRANT_URL, ARCHIVE_MCP_VECTOR_COLLECTION
+#   ARCHIVE_MCP_VECTOR_KEY         ai-trns service key (embeddings and Qdrant)
+
+x-logging:
+  &default-logging
+  options:
+    max-size: '12m'
+    max-file: '5'
+  driver: json-file
+
+services:
+  archive_mcp:
+    image: bneibaruch/archive_backend:${ARCHIVE_BACKEND_VERSION}
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+    logging: *default-logging
+    depends_on:
+      - postgres_mdb
+      - elastic
+    mem_limit: 1g
+    cpus: 2
+    volumes:
+      - ./archive_backend/config.toml:/app/config.toml:ro
+    environment:
+      MDB_URL: postgres://${MDB_USER}:${MDB_PASSWORD}@postgres_mdb/mdb?sslmode=disable
+      MCP_SITE_URL: ${ARCHIVE_MCP_SITE_URL:-https://kabbalahmedia.info}
+      MCP_LOG_ARGUMENTS: ${ARCHIVE_MCP_LOG_ARGUMENTS:-false}
+      # lesson chapters, speakers and times from archive-stt on this host (docker-compose-stt.yml)
+      MCP_ARCHIVE_STT_URL: http://archive_stt:8770
+      VECTOR_ENABLED: ${ARCHIVE_MCP_VECTOR_ENABLED:-false}
+      VECTOR_EMBEDDING_URL: ${ARCHIVE_MCP_VECTOR_EMBEDDING_URL:-}
+      VECTOR_EMBEDDING_MODEL: bge-m3
+      VECTOR_QDRANT_URL: ${ARCHIVE_MCP_VECTOR_QDRANT_URL:-}
+      VECTOR_COLLECTION: ${ARCHIVE_MCP_VECTOR_COLLECTION:-}
+      VECTOR_EMBEDDING_API_KEY: ${ARCHIVE_MCP_VECTOR_KEY:-}
+    command: [ "/wait-for", "postgres_mdb:5432", "--", "/wait-for", "elastic:9200", "--timeout=60", "--", "./archive-backend", "mcp" ]
+
+networks:
+  frontend:
+    external:
+      name: archive-docker_frontend
+  backend:
+    external:
+      name: archive-docker_backend
