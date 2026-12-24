@@ -15,7 +15,7 @@ version: "3.7"
 #   ARCHIVE_MCP_VECTOR_EMBEDDING_URL, ARCHIVE_MCP_VECTOR_QDRANT_URL, ARCHIVE_MCP_VECTOR_COLLECTION
 #   ARCHIVE_MCP_VECTOR_KEY         ai-trns service key (embeddings and Qdrant)
 #   ARCHIVE_MCP_VECTOR_QDRANT_KEY  Qdrant's own key, when Qdrant is not behind ai-trns: the local one
-#                                  (docker-compose-qdrant.yml) takes URL http://qdrant:6333 and its QDRANT_READ_ONLY_API_KEY;
+#                                  (docker-compose-vectordb.yml) takes URL http://vectordb:6333 and its VECTORDB_READ_ONLY_API_KEY;
 #                                  empty: ARCHIVE_MCP_VECTOR_KEY is sent to Qdrant too
 
 x-logging:
