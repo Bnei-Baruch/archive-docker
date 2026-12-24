@@ -14,6 +14,9 @@ version: "3.7"
 #   ARCHIVE_MCP_VECTOR_ENABLED     true: semantic_search and gather's ranking by meaning (needs the four below)
 #   ARCHIVE_MCP_VECTOR_EMBEDDING_URL, ARCHIVE_MCP_VECTOR_QDRANT_URL, ARCHIVE_MCP_VECTOR_COLLECTION
 #   ARCHIVE_MCP_VECTOR_KEY         ai-trns service key (embeddings and Qdrant)
+#   ARCHIVE_MCP_VECTOR_QDRANT_KEY  Qdrant's own key, when Qdrant is not behind ai-trns: the local one
+#                                  (docker-compose-qdrant.yml) takes URL http://qdrant:6333 and its QDRANT_READ_ONLY_API_KEY;
+#                                  empty: ARCHIVE_MCP_VECTOR_KEY is sent to Qdrant too
 
 x-logging:
   &default-logging
@@ -49,6 +52,7 @@ services:
       VECTOR_QDRANT_URL: ${ARCHIVE_MCP_VECTOR_QDRANT_URL:-}
       VECTOR_COLLECTION: ${ARCHIVE_MCP_VECTOR_COLLECTION:-}
       VECTOR_EMBEDDING_API_KEY: ${ARCHIVE_MCP_VECTOR_KEY:-}
+      VECTOR_QDRANT_API_KEY: ${ARCHIVE_MCP_VECTOR_QDRANT_KEY:-}
     command: [ "/wait-for", "postgres_mdb:5432", "--", "/wait-for", "elastic:9200", "--timeout=60", "--", "./archive-backend", "mcp" ]
 
 networks:
