@@ -1,0 +1,57 @@
+version: "3.7"
+
+# vectordb (Qdrant): the vector database behind semantic_search (archive_mcp, archive_backend's reasoning search) and the target
+# of `archive-backend vector-index` (archive-backend docs/vector-index.md, docs/semantic-search-tool.md).
+#   docker compose -f docker-compose.yml -f docker-compose-vectordb.yml up -d --no-deps vectordb
+#
+# Only on the backend network, no published port: other containers reach it at http://vectordb:6333 (HTTP) or
+# vectordb:6334 (gRPC). The version is pinned to the one on stt, so its snapshots load here as they are.
+#
+# Its data: volume vectordb_data -> /qdrant/storage; snapshots: volume vectordb_snapshots -> /qdrant/snapshots.
+# archive_chunks_v2 (~1.6M points with blog posts and tweets, bge-m3 1024d): ~11 GB on disk; vectors and payload on
+# disk, int8 copy and HNSW in RAM: ~2 GB resident, the rest is page cache.
+#
+# .env, by hand:
+#   VECTORDB_API_KEY            read-write key (vector-index, admin); required: without it Qdrant is open to the network
+#   VECTORDB_READ_ONLY_API_KEY  read-only key for the readers (archive_mcp: ARCHIVE_MCP_VECTOR_QDRANT_KEY)
+#
+# Moving a collection from another Qdrant: create a snapshot there, copy the file into the vectordb_snapshots volume, then
+#   curl -X PUT -H "api-key: $VECTORDB_API_KEY" -H 'Content-Type: application/json' \
+#     http://vectordb:6333/collections/archive_chunks_v2/snapshots/recover \
+#     -d '{"location":"file:///qdrant/snapshots/<file>.snapshot"}'
+# (from a container on the backend network), and point the alias archive_chunks at it.
+
+x-logging:
+  &default-logging
+  options:
+    max-size: '12m'
+    max-file: '5'
+  driver: json-file
+
+services:
+  vectordb:
+    image: qdrant/qdrant:v1.20.2
+    restart: unless-stopped
+    networks:
+      - backend
+    logging: *default-logging
+    # the host has no swap and a history of OOM kills (TODO.md): cap it so the kernel kills this container, not ES
+    mem_limit: 4g
+    cpus: 2
+    volumes:
+      - vectordb_data:/qdrant/storage
+      - vectordb_snapshots:/qdrant/snapshots
+    environment:
+      QDRANT__SERVICE__API_KEY: ${VECTORDB_API_KEY:?set VECTORDB_API_KEY in .env}
+      QDRANT__SERVICE__READ_ONLY_API_KEY: ${VECTORDB_READ_ONLY_API_KEY:-}
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__LOG_LEVEL: WARN
+
+networks:
+  backend:
+    external:
+      name: archive-docker_backend
+
+volumes:
+  vectordb_data:
+  vectordb_snapshots:
